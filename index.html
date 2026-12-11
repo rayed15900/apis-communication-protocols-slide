@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BW-03 · APIs & Communication Protocols</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="intro">
+<div class="bg-glow"></div>
+<div class="bg-dots"></div>
+<div class="progress"><i id="prog"></i></div>
+
+<div class="stage" id="stage">
+
+<!-- ======================= INTRO ======================= -->
+<section class="slide" id="s-title" data-s="intro" data-title="Title">
+  <canvas id="hero-canvas" width="1600" height="900"></canvas>
+  <div class="title-wrap st">
+    <span class="kicker">Backend Workshop · Session BW-03</span>
+    <h1>APIs &amp; <span class="grad">Communication</span> Protocols</h1>
+    <p class="lead">How services talk, and how login &amp; permissions work.</p>
+    <div class="meta">
+      <span><b>2.5 h</b> · lecture + live demos</span>
+      <span><b>For</b> Frontend &amp; DevOps engineers</span>
+      <span><b>Builds on</b> BW-01 · BW-02</span>
+    </div>
+    <p class="hint">Press <kbd>→</kbd> to begin · <kbd>?</kbd> shortcuts · <kbd>O</kbd> overview · <kbd>N</kbd> notes</p>
+  </div>
+  <aside class="notes">Welcome. Quick check: who watched the pre-watch videos (REST pros/cons, gRPC crash course)? Today is lecture with live demos: everything on these slides is clickable. Goal: by the end you can read any API conversation (who calls whom, how, and with what permission) and debug it.</aside>
+</section>
+
+<section class="slide" id="s-agenda" data-s="intro" data-title="Today's map">
+  <header class="sh"><span class="kicker">Today's map</span><h2>How frontends &amp; services talk to the backend, and how login &amp; permissions work</h2></header>
+  <div class="agenda st">
+    <a class="ag" data-goto="s-sec1" style="--c:var(--cyan)"><span class="n">01</span><span class="t">Ways to communicate</span><span class="d">asking vs being told · polling · WebSockets · SSE · webhooks</span></a>
+    <a class="ag" data-goto="s-sec2" style="--c:var(--violet)"><span class="n">02</span><span class="t">REST APIs with ASP.NET Core</span><span class="d">what is REST · verbs &amp; status codes · controllers · Swagger</span></a>
+    <a class="ag" data-goto="s-sec3" style="--c:var(--amber)"><span class="n">03</span><span class="t">Other API styles</span><span class="d">SignalR · gRPC · GraphQL</span></a>
+    <a class="ag" data-goto="s-sec4" style="--c:var(--rose)"><span class="n">04</span><span class="t">Login &amp; permissions</span><span class="d">cookies vs JWT · [Authorize] · SSO</span></a>
+    <a class="ag" data-goto="s-sec5" style="--c:var(--green)"><span class="n">05</span><span class="t">Keeping APIs safe &amp; stable</span><span class="d">validation · rate limits · retries</span></a>
+    <a class="ag" data-goto="s-sec6" style="--c:var(--blue)"><span class="n">06</span><span class="t">How this shows up in your job</span><span class="d">security mistakes · status codes: who fixes it?</span></a>
+  </div>
+  <p class="small dim mt">Click a row to jump to it.</p>
+  <aside class="notes">Set expectations: no exercises, but please shout out answers in the quizzes.</aside>
+</section>
+
+<!-- ======================= 01 COMMUNICATION ======================= -->
+<section class="slide divider" id="s-sec1" data-s="comm" data-title="01 · Ways to communicate">
+  <div class="div-num">01</div>
+  <div class="div-body st">
+    <span class="kicker">Section 1</span>
+    <h1>Ways to communicate</h1>
+    <p class="lead">Before any framework: who starts the conversation?</p>
+    <ul class="chips"><li>Request–response</li><li>Push</li><li>Polling</li><li>WebSockets</li><li>Server-Sent Events</li><li>Webhooks</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-pullpush" data-s="comm" data-title="Asking vs being told">
+  <header class="sh"><span class="kicker">01 · Ways to communicate</span><h2>Asking <span class="dim">vs</span> being told</h2></header>
+  <div class="grid2 st">
+    <div class="card pp-card">
+      <span class="pill">PULL · request–response</span>
+      <div class="big">HTTP is pull.</div>
+      <p>The <b>client always starts</b>. It sends a request, the server answers, and the exchange is over. Most of the web works this way.</p>
+      <div class="routes">
+        <div class="route"><b>One request, one response</b><span>The server can't speak until it is asked.</span><em class="mono">GET → 200</em></div>
+        <div class="route"><b>Want to hear about changes?</b><span>Ask again, and keep asking.</span><em class="mono">Polling</em></div>
+      </div>
+    </div>
+    <div class="card pp-card glow">
+      <span class="pill">PUSH · a workaround</span>
+      <div class="big">HTTP can't push.</div>
+      <p>HTTP is <b>pull by design</b>: a server can only answer a request. So <b>every push technique is a workaround</b>, and there are only two:</p>
+      <div class="routes">
+        <div class="route"><b>Keep a connection open</b><span>The client connects once; the server writes into it whenever something happens.</span><em class="mono">SSE · WebSocket</em></div>
+        <div class="route"><b>The other side exposes a URL</b><span>The roles flip: the server becomes the client and calls you.</span><em class="mono">Webhooks</em></div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">HTTP is pull by design: there is no way for a server to start a message on its own. Every push technique is a workaround: either keep a connection open (SSE, WebSockets) or have the other side expose a URL (webhooks).</aside>
+</section>
+
+<section class="slide" id="s-commsim" data-s="comm" data-title="Live: polling, SSE, WebSockets, webhooks">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">01 · Live demo</span><h2>Watch the same update travel five different ways</h2></header>
+  <div class="row between mb">
+    <div class="tabs" id="comm-tabs">
+      <button class="tab on" data-m="poll">Polling</button>
+      <button class="tab" data-m="long">Long polling</button>
+      <button class="tab" data-m="sse">Server-Sent Events</button>
+      <button class="tab" data-m="ws">WebSocket</button>
+      <button class="tab" data-m="hook">Webhook</button>
+    </div>
+    <div class="row gap">
+      <button class="btn" id="comm-client" style="display:none">💬 Client sends</button>
+      <button class="btn primary" id="comm-event">⚡ Order ships (server event)</button>
+    </div>
+  </div>
+  <div class="arena" id="comm-arena" style="height:290px">
+    <div class="node left"><b id="comm-lname">Browser</b><small id="comm-lsub">client</small></div>
+    <div class="wire" id="comm-wire"></div>
+    <div class="node right"><b id="comm-rname">API server</b><small id="comm-rsub">ASP.NET Core</small><div class="queue" id="comm-queue"></div></div>
+    <div class="hold" id="comm-hold">⏳ holding the request open…</div>
+  </div>
+  <div class="row between mt2" style="align-items:flex-start">
+    <p class="desc" id="comm-desc"></p>
+    <div class="stats">
+      <div><b id="st-req">0</b><span>HTTP requests</span></div>
+      <div><b id="st-empty">0</b><span>wasted (empty) answers</span></div>
+      <div><b id="st-lat">–</b><span>event → client delay</span></div>
+    </div>
+  </div>
+  <aside class="notes">Click "Order ships" in each mode and compare delay and wasted requests. Polling: delay up to the poll interval, lots of empty answers. Long polling: fast, but still one request per update. SSE: one connection, server→client only. WebSocket: two-way (try "Client sends"). Webhook: server-to-server; note the boxes change, because the provider calls YOUR API.</aside>
+</section>
+
+<!-- ======================= 02 REST ======================= -->
+<section class="slide divider" id="s-sec2" data-s="rest" data-title="02 · REST APIs with ASP.NET Core">
+  <div class="div-num">02</div>
+  <div class="div-body st">
+    <span class="kicker">Section 2</span>
+    <h1>REST APIs with ASP.NET&nbsp;Core</h1>
+    <p class="lead">The default way a frontend talks to a backend.</p>
+    <ul class="chips"><li>What is REST</li><li>Verbs &amp; status codes</li><li>Controllers</li><li>Swagger</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-whatrest" data-s="rest" data-title="What is REST?">
+  <header class="sh"><span class="kicker">02 · REST APIs</span><h2>What is REST?</h2></header>
+  <div class="st" style="display:grid;grid-template-columns:1fr 1.25fr;gap:36px;align-items:start">
+    <div class="col gap2">
+      <p class="lead" style="margin:0"><b>RE</b>presentational <b>S</b>tate <b>T</b>ransfer: not a library or protocol, but a <b>style</b> for designing APIs on top of plain HTTP.</p>
+      <ul class="clean rest-rules">
+        <li><b>Resources</b>: every thing has a URL, and URLs are <b>nouns</b>. <code class="i">/api/products/42</code></li>
+        <li><b>HTTP methods</b> are the verbs: they say what to do with the resource.</li>
+        <li><b>Representations</b>: you send and receive the resource's data, usually as JSON.</li>
+        <li><b>Stateless</b>: each request carries everything the server needs, including the token.</li>
+        <li><b>Status codes</b> tell the client what happened.</li>
+      </ul>
+    </div>
+    <table class="t rest-map">
+      <thead><tr><th>Method</th><th>URL</th><th>Means</th><th>Success</th></tr></thead>
+      <tbody>
+        <tr><td><span class="v v-GET">GET</span></td><td class="mono">/api/products</td><td>list them</td><td class="mono">200</td></tr>
+        <tr><td><span class="v v-GET">GET</span></td><td class="mono">/api/products/42</td><td>read one</td><td class="mono">200 · 404</td></tr>
+        <tr><td><span class="v v-POST">POST</span></td><td class="mono">/api/products</td><td>create</td><td class="mono">201</td></tr>
+        <tr><td><span class="v v-PUT">PUT</span></td><td class="mono">/api/products/42</td><td>replace all of it</td><td class="mono">204</td></tr>
+        <tr><td><span class="v v-PATCH">PATCH</span></td><td class="mono">/api/products/42</td><td>change some fields</td><td class="mono">200</td></tr>
+        <tr><td><span class="v v-DELETE">DELETE</span></td><td class="mono">/api/products/42</td><td>remove</td><td class="mono">204</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout mt2 f">Not REST: <code class="i">POST /api/getProducts</code>, <code class="i">GET /api/deleteProduct?id=42</code>. The verb belongs in the <b>method</b>, not in the URL.</div>
+  <aside class="notes">REST is a set of conventions, not a technology: Roy Fielding described it in his 2000 PhD thesis. The table is the whole idea in one picture: the same URL means different things depending on the method. GET is safe (changes nothing); GET, PUT and DELETE are idempotent (repeating them has the same effect); POST is not, which is why two clicks on "Create" make two products. Next slide: try every row of this table live.</aside>
+</section>
+
+<section class="slide" id="s-rest" data-s="rest" data-title="Live: REST playground">
+  <header class="sh" style="margin-bottom:16px"><span class="kicker">02 · Live demo</span><h2>Try it: a fake product API</h2></header>
+  <div class="pg">
+    <div class="panel">
+      <div class="panel-h"><span>Request</span><span id="pg-flags"></span></div>
+      <div class="reqline">
+        <select id="pg-verb" class="mono"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+        <input id="pg-path" class="mono" type="text" value="/api/products" spellcheck="false">
+        <button class="btn primary" id="pg-send">Send ▸</button>
+      </div>
+      <div class="row gap"><label class="lbl">Authorization</label>
+        <select id="pg-auth" class="mono"><option value="">(none)</option><option value="user">Bearer &lt;user token&gt;</option><option value="admin">Bearer &lt;admin token&gt;</option></select>
+      </div>
+      <textarea id="pg-body" rows="4" spellcheck="false">{ "name": "Webcam", "price": 59 }</textarea>
+      <div class="presets" id="pg-presets"></div>
+      <div class="curl" id="pg-curl"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span>Response</span><button class="btn sm ghost" id="pg-reset">Reset data</button></div>
+      <div class="resp-status" id="pg-status"><span class="dim">Press Send…</span></div>
+      <div class="resp-headers" id="pg-headers"></div>
+      <pre class="code sm resp-body" id="pg-resp"></pre>
+      <div class="state" id="pg-state"></div>
+    </div>
+  </div>
+  <aside class="notes">A preset only fills in the request; press Send to fire it. Go through the presets left to right: list, get, missing (404), create (201 + Location), invalid (400), put (204, every field on row 2 replaced), patch price (200, only the price on row 2 changes), then delete as anonymous (401), as user (403), as admin (204). Watch the table at the bottom change.</aside>
+</section>
+
+<section class="slide" id="s-controller" data-s="rest" data-title="Controllers & model binding">
+  <header class="sh" style="margin-bottom:20px"><span class="kicker">02 · ASP.NET Core</span><h2>From a request to a C# method</h2></header>
+  <div class="row gap3 grow" style="align-items:center">
+    <script type="text/x-code" id="code-ctrl" data-lang="cs" data-title="ProductsController.cs" data-class="lg" style="flex:1.35;margin:0">
+      [ApiController]
+      [Route("api/products")]
+      public class ProductsController(ShopDb db) : ControllerBase
+      {
+          [HttpGet("{id:int}")]                          // GET /api/products/42
+          public async Task<ActionResult<ProductDto>> Get(int id)
+          {
+              var p = await db.Products.FindAsync(id);
+              return p is null ? NotFound() : p.ToDto();  // 404 or 200
+          }
+
+          [HttpPost]                                     // POST /api/products
+          public IActionResult Create(CreateProductDto dto)
+              => CreatedAtAction(nameof(Get), new { id = 43 }, dto);  // 201
+      }
+    </script>
+    <div class="col gap" style="flex:1;min-width:0;justify-content:center">
+    <ul class="clean tight steps" id="ctrl-steps">
+      <li data-step-code="code-ctrl" data-step-lines="1,2,5,12"><b>Attributes</b> map a URL + verb to a method.</li>
+      <li data-step-code="code-ctrl" data-step-lines="6,13"><b>Model binding</b>: <code class="i">id</code> from the URL, <code class="i">dto</code> from the JSON body.</li>
+      <li data-step-code="code-ctrl" data-step-lines="9,14">What you return becomes <b>JSON + a status code</b>.</li>
+      <li>Bad input (<code class="i">"price": "abc"</code>) gets an <b>automatic 400</b>.</li>
+    </ul>
+    <div class="row gap">
+      <button class="btn sm ghost" id="ctrl-prev" title="Previous step">◂</button>
+      <button class="btn sm primary" id="ctrl-next">Step through ▸</button>
+      <span class="dim mono" id="ctrl-count" style="font-size:13px"></span>
+    </div>
+    </div>
+  </div>
+  <aside class="notes">Click "Step through ▸" (or a bullet) to walk the steps; → still goes to the next slide. PUT, PATCH and DELETE follow the same pattern: an attribute for the verb, binding for the inputs, and a return value for the status (the playground on the previous slide shows them in action). Most "the backend got null" bugs are binding bugs: wrong JSON field name or a missing Content-Type header.</aside>
+</section>
+
+<section class="slide" id="s-swagger" data-s="rest" data-title="Live: Swagger">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">02 · REST</span><h2>Swagger / OpenAPI: docs you can click</h2></header>
+  <div class="row gap2 grow" style="min-height:0;align-items:stretch">
+    <div class="sw" id="sw" style="flex:1.6;min-width:0"></div>
+    <div class="panel" style="flex:1;min-width:0">
+      <div class="panel-h"><span>Database · Products</span><button class="btn sm ghost" id="sw-reset">Reset data</button></div>
+      <div class="state" id="sw-state" style="max-height:none"></div>
+      <p class="dim" style="font-size:14px;margin:0">Execute a POST, PUT or DELETE and watch this table change.</p>
+    </div>
+  </div>
+  <aside class="notes">The left side is a mock Swagger UI using the same fake API (and the same data) as the playground. The right side is the products table in the database. Expand, Execute, then use Authorize to make DELETE work, and point at the row that changes.</aside>
+</section>
+
+<!-- ======================= 03 OTHER STYLES ======================= -->
+<section class="slide divider" id="s-sec3" data-s="styles" data-title="03 · Other API styles">
+  <div class="div-num">03</div>
+  <div class="div-body st">
+    <span class="kicker">Section 3</span>
+    <h1>Other API styles</h1>
+    <p class="lead">REST isn't the only option.</p>
+    <ul class="chips"><li>SignalR (real-time)</li><li>gRPC (service ⇄ service)</li><li>GraphQL</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-signalr" data-s="styles" data-title="Live: SignalR">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">03 · SignalR</span><h2>SignalR: real-time in .NET</h2></header>
+  <div class="col gap grow" style="min-height:0">
+      <div class="arena grow" id="sr-arena" style="padding:16px">
+        <div class="chat-wrap">
+          <div class="cwin"><div class="cwin-h"><i></i>Alice · browser</div><div class="cmsgs" id="sr-a"></div><div class="cin"><input type="text" id="sr-ain" placeholder="Say something…"><button class="btn sm primary" data-who="a">Send</button></div></div>
+          <div class="hub"><div class="core" id="sr-core">ChatHub<small>/hubs/chat</small></div><div class="transport" id="sr-transport"></div></div>
+          <div class="cwin"><div class="cwin-h"><i></i>Bob · browser</div><div class="cmsgs" id="sr-b"></div><div class="cin"><input type="text" id="sr-bin" placeholder="Reply…"><button class="btn sm primary" data-who="b">Send</button></div></div>
+        </div>
+      </div>
+      <div class="row gap"><button class="btn sm" id="sr-block">🚧 Proxy blocks WebSockets</button><span class="small dim" id="sr-note">Falls back: WebSockets → SSE → Long Polling</span></div>
+  </div>
+  <aside class="notes">Type in Alice's box. Then click "Proxy blocks WebSockets" and see it get slower.</aside>
+</section>
+
+<section class="slide" id="s-grpcmodes" data-s="styles" data-title="gRPC">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">03 · gRPC</span><h2>gRPC: fast, typed calls between services</h2></header>
+  <div class="row between mb">
+    <div class="tabs" id="gm-tabs"><button class="tab on" data-m="unary">One request</button><button class="tab" data-m="server">Server streams</button><button class="tab" data-m="client">Client streams</button><button class="tab" data-m="bidi">Both stream</button></div>
+    <button class="btn primary" id="gm-run">▶ Run</button>
+  </div>
+  <div class="arena" id="gm-arena" style="height:230px">
+    <div class="node left"><b>Checkout service</b><small>gRPC client</small></div>
+    <div class="wire on" style="opacity:.25"></div>
+    <div class="node right"><b>Orders service</b><small>gRPC server</small></div>
+  </div>
+  <div class="row gap3 mt2" style="align-items:stretch">
+    <script type="text/x-code" id="gm-proto" data-lang="cs" data-class="sm" data-title="orders.proto (the contract)" data-hl="2" style="flex:1.2;margin:0">
+      service Orders {
+        rpc GetOrder    (OrderRequest) returns (Order);
+        rpc WatchOrder  (OrderRequest) returns (stream OrderStatus);
+        rpc UploadItems (stream Item)  returns (Summary);
+        rpc Chat        (stream Msg)   returns (stream Msg);
+      }
+    </script>
+    <ul class="clean tight" style="flex:1">
+      <li><b>g</b>RPC <b>R</b>emote <b>P</b>rocedure <b>C</b>alls (made by Google): call another service's function as if it were local.</li>
+      <li><b>Binary</b> messages over HTTP/2: smaller and faster than JSON.</li>
+      <li>Code for C#, Go, TS… is <b>generated</b> from the .proto file.</li>
+      <li>Browsers can't call it directly, so use it <b>between services</b>.</li>
+    </ul>
+  </div>
+  <aside class="notes">Run each mode. DevOps note: gRPC needs HTTP/2 all the way through the load balancer.</aside>
+</section>
+
+<section class="slide" id="s-graphql" data-s="styles" data-title="Live: GraphQL">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">03 · GraphQL</span><h2>GraphQL: ask for <span class="acc">exactly</span> the fields you need</h2></header>
+  <div class="row gap2 grow" style="align-items:stretch;min-height:0">
+    <div class="card tree" id="gql-tree" style="flex:.7;padding:18px"></div>
+    <pre class="code sm" id="gql-query" style="flex:.85;margin:0"></pre>
+    <pre class="code sm" id="gql-resp" style="flex:1.1;margin:0"></pre>
+  </div>
+  <p class="mt" style="font-size:20px">One endpoint, <code class="i">POST /graphql</code>. One request instead of several REST calls. In .NET: <b>Hot Chocolate</b>. Watch out for slow, deeply nested queries.</p>
+  <aside class="notes">Tick and untick fields: the query and the response change together. Good for UIs that combine lots of data.</aside>
+</section>
+
+<!-- ======================= 04 AUTH ======================= -->
+<section class="slide divider" id="s-sec4" data-s="auth" data-title="04 · Login & permissions">
+  <div class="div-num">04</div>
+  <div class="div-body st">
+    <span class="kicker">Section 4</span>
+    <h1>Login &amp; permissions</h1>
+    <p class="lead">Who are you, and what are you allowed to do?</p>
+    <ul class="chips"><li>Cookies vs JWT</li><li>[Authorize]</li><li>Single sign-on</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-cookies" data-s="auth" data-title="Cookies vs tokens">
+  <header class="sh" style="margin-bottom:22px"><span class="kicker">04 · Login &amp; permissions</span><h2>Cookies vs tokens: how the proof travels</h2></header>
+  <div class="grid2 st">
+    <div class="card">
+      <h3>🍪 Cookie</h3>
+      <script type="text/x-code" data-lang="http" data-class="xs" style="margin:12px 0">
+        Set-Cookie: session=CfDJ8…; HttpOnly; Secure
+      </script>
+      <ul class="clean tight">
+        <li>The browser sends it <b>automatically</b>.</li>
+        <li>JavaScript can't read it, so it's <b>safe from XSS</b>.</li>
+        <li>Best for web apps on the same site.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>🎟️ Token (JWT)</h3>
+      <script type="text/x-code" data-lang="http" data-class="xs" style="margin:12px 0">
+        Authorization: Bearer eyJhbGciOiJIUzI1NiIs…
+      </script>
+      <ul class="clean tight">
+        <li>Your code <b>attaches it</b> to each request.</li>
+        <li>Works <b>everywhere</b>: mobile, other services, other domains.</li>
+        <li>Valid until it expires, so keep it <b>short-lived</b>.</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">Tokens in localStorage can be stolen by any injected script. That's why HttpOnly cookies or the BFF pattern are preferred for SPAs.</aside>
+</section>
+
+<section class="slide" id="s-jwt" data-s="auth" data-title="Live: inside a JWT">
+  <header class="sh" style="margin-bottom:16px"><span class="kicker">04 · Tokens</span><h2>Inside a JWT: <span class="jwt-h">header</span>.<span class="jwt-p">payload</span>.<span class="jwt-s">signature</span></h2></header>
+  <div class="jwt-str" id="jwt-str"></div>
+  <div class="jwt-grid mt">
+    <div class="panel">
+      <div class="panel-h"><span class="jwt-h">Header</span><span>algorithm</span></div>
+      <pre class="code sm" id="jwt-head" style="margin:0"></pre>
+      <p class="small dim" style="margin:0">Base64url-encoded, <b>not encrypted</b>: anyone can read a JWT. Never put secrets in it.</p>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span class="jwt-p">Payload (claims)</span><span class="dim" id="jwt-perr"></span></div>
+      <textarea id="jwt-payload" spellcheck="false" aria-label="JWT payload"></textarea>
+      <div class="row gap" style="flex-wrap:wrap">
+        <button class="btn sm" id="jwt-tamper">😈 Make me Admin</button>
+        <button class="btn sm" id="jwt-resign">🔑 Re-sign</button>
+        <button class="btn sm" id="jwt-expire">⏰ Expire it</button>
+        <button class="btn sm ghost" id="jwt-reset">↺ Reset</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span class="jwt-s">API checks</span><span>every request</span></div>
+      <div class="col gap" id="jwt-checks"></div>
+      <div class="api-ans" id="jwt-ans" style="margin-top:auto"></div>
+    </div>
+  </div>
+  <aside class="notes">Edit the payload: the middle part of the token changes, but the signature doesn't match any more, so the API answers 401. "Make me Admin" is what an attacker would try. Only the issuer has the key to re-sign, so "Re-sign" shows what a valid token looks like. "Expire it" shows why tokens are short-lived. In ASP.NET Core, AddJwtBearer runs all four checks for you.</aside>
+</section>
+
+<section class="slide" id="s-authorize" data-s="auth" data-title="Live: [Authorize], roles & policies">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">04 · ASP.NET Core</span><h2>[Authorize], roles &amp; policies</h2></header>
+  <div class="row gap3 grow" style="align-items:stretch;min-height:0">
+    <div class="col gap" style="flex:.9;min-width:0">
+      <script type="text/x-code" data-lang="cs" data-class="sm" style="margin:0">
+        [AllowAnonymous]                       // anyone
+        [Authorize]                            // any logged-in user
+        [Authorize(Roles = "Admin")]           // must have the role
+        [Authorize(Policy = "FinanceOnly")]    // a named rule
+
+        // Program.cs: order matters!
+        app.UseAuthentication();   // who are you?
+        app.UseAuthorization();    // are you allowed?
+      </script>
+    </div>
+    <div class="col gap2" style="flex:1.1;min-width:0">
+      <div><h4 class="mb">Pick who's calling</h4><div class="users" id="az-users"></div></div>
+      <div class="eps" id="az-eps"></div>
+    </div>
+  </div>
+  <aside class="notes">Click each user. Bob is Admin but gets 403 on finance: roles and policies are separate checks. Dave's token expired, so he gets 401.</aside>
+</section>
+
+<section class="slide" id="s-sso" data-s="auth" data-title="Live: Single sign-on flow">
+  <header class="sh" style="margin-bottom:14px"><span class="kicker">04 · Single sign-on</span><h2>How “Sign in with Google” works</h2></header>
+  <div class="seq" id="seq">
+    <div class="seq-heads"><div>👤 Browser</div><div>🖥️ Your app</div><div>🛡️ Identity provider</div><div>⚙️ Your API</div></div>
+    <div class="seq-lines"><i></i><i></i><i></i><i></i></div>
+    <div class="seq-rows" id="seq-rows"></div>
+  </div>
+  <div class="row between mt" style="align-items:flex-start;gap:30px">
+    <p class="seq-explain" id="seq-explain"></p>
+    <div class="row gap"><button class="btn" id="seq-prev">◀</button><button class="btn primary" id="seq-next">Next step ▶</button><button class="btn ghost" id="seq-reset">⟲</button></div>
+  </div>
+  <aside class="notes">The key point: the password only goes to the identity provider, never to your app. Your API trusts the token because it's signed by the provider.</aside>
+</section>
+
+<!-- ======================= 05 SAFE & STABLE ======================= -->
+<section class="slide divider" id="s-sec5" data-s="safe" data-title="05 · Keeping APIs safe & stable">
+  <div class="div-num">05</div>
+  <div class="div-body st">
+    <span class="kicker">Section 5</span>
+    <h1>Keeping APIs safe &amp; stable</h1>
+    <p class="lead">Assume every input is wrong and every dependency will fail.</p>
+    <ul class="chips"><li>Validation &amp; errors</li><li>Rate limiting</li><li>Retries</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-validate" data-s="safe" data-title="Live: validation & ProblemDetails">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">05 · Validation</span><h2>Bad input gets a clear, consistent 400</h2></header>
+  <div class="row gap3 grow" style="align-items:stretch;min-height:0">
+    <div class="col gap2" style="flex:1;min-width:0">
+      <div class="card vform">
+        <h4>POST /api/users</h4>
+        <div class="vf"><label class="lbl">name</label><input type="text" id="vf-name" value="A"><span class="err" id="ve-name"></span></div>
+        <div class="vf"><label class="lbl">email</label><input type="text" id="vf-email" value="alice@"><span class="err" id="ve-email"></span></div>
+        <div class="vf"><label class="lbl">age</label><input type="number" id="vf-age" value="16"><span class="err" id="ve-age"></span></div>
+        <div class="vf" style="display:none"><label class="lbl">website</label><input type="text" id="vf-web"><span class="err" id="ve-web"></span></div>
+      </div>
+      <pre class="code xs" id="vf-resp" style="margin:0"></pre>
+    </div>
+    <div class="col gap" style="flex:1;min-width:0">
+      <div class="tabs sm" id="vf-tabs"><button class="tab on" data-t="da">Data Annotations</button><button class="tab" data-t="fv">FluentValidation</button><button class="tab" data-t="zod">Zod (Node)</button><button class="tab" data-t="py">Pydantic (Python)</button></div>
+      <pre class="code sm" id="vf-code" style="margin:0"></pre>
+    </div>
+  </div>
+  <aside class="notes">Fix the fields one by one and the response turns from 400 into 201. Frontend validation is for convenience; backend validation is for security.</aside>
+</section>
+
+<section class="slide" id="s-ratelimit" data-s="safe" data-title="Live: rate limiting">
+  <header class="sh" style="margin-bottom:18px"><span class="kicker">05 · Rate limiting</span><h2>Rate limiting: too many requests → 429</h2></header>
+  <div class="row gap3 grow" style="align-items:stretch;min-height:0">
+    <div class="col gap2" style="flex:1.05;min-width:0">
+      <div class="tabs" id="rl-tabs"><button class="tab on" data-a="token">Token bucket</button><button class="tab" data-a="fixed">Fixed window</button><button class="tab" data-a="sliding">Sliding window</button><button class="tab" data-a="conc">Concurrency</button></div>
+      <p class="small" id="rl-desc" style="min-height:52px"></p>
+      <div class="rl-viz" id="rl-viz"></div>
+      <div class="row gap"><button class="btn primary" id="rl-one">Send 1 request</button><button class="btn" id="rl-burst">💥 Burst ×10</button><button class="btn" id="rl-auto">🔁 Steady traffic: off</button><span class="score" id="rl-count" style="margin-left:auto"></span></div>
+      <div class="rl-log" id="rl-log"></div>
+    </div>
+    <pre class="code sm" id="rl-code" style="flex:.95;margin:0"></pre>
+  </div>
+  <aside class="notes">Burst ×10: 5 succeed, the rest get 429. On a 429, the frontend should wait (Retry-After header), not hammer.</aside>
+</section>
+
+<section class="slide" id="s-retry" data-s="safe" data-title="Live: timeouts & retries">
+  <header class="sh" style="margin-bottom:16px"><span class="kicker">05 · Timeouts &amp; retries</span><h2>Retry with backoff + jitter</h2></header>
+  <div class="row between mb">
+    <div class="tabs" id="rt-tabs"><button class="tab on" data-m="imm">Retry immediately</button><button class="tab" data-m="exp">Exponential backoff</button><button class="tab" data-m="jit">Backoff + jitter</button></div>
+    <div class="row gap"><span class="small dim" id="rt-stats"></span><button class="btn primary" id="rt-run">▶ Simulate outage</button></div>
+  </div>
+  <p class="small dim" id="rt-note" style="margin:0 0 8px"></p>
+  <canvas id="retry-canvas" width="2840" height="660"></canvas>
+  <div class="row gap3 mt" style="align-items:stretch">
+    <ul class="clean tight" style="flex:1">
+      <li><b>Always set a timeout.</b></li>
+      <li>Retry only <b>temporary</b> errors (503, 504, network).</li>
+      <li><b>Wait longer each time</b> and add randomness (jitter).</li>
+    </ul>
+    <script type="text/x-code" data-lang="cs" data-class="sm" style="flex:1;margin:0">
+      builder.Services.AddHttpClient<CatalogClient>()
+          .AddStandardResilienceHandler();
+      // timeout + retries with jitter + circuit breaker
+    </script>
+  </div>
+  <aside class="notes">100 clients, the server is down for 2.5 s. Immediate retries give up too early. Plain backoff makes everyone retry at the same moment. Jitter spreads them out.</aside>
+</section>
+
+<!-- ======================= 06 JOB ======================= -->
+<section class="slide divider" id="s-sec6" data-s="job" data-title="06 · How this shows up in your job">
+  <div class="div-num">06</div>
+  <div class="div-body st">
+    <span class="kicker">Section 6</span>
+    <h1>How this shows up in your job</h1>
+    <ul class="chips"><li>Security mistakes</li><li>Status codes: who fixes it?</li></ul>
+  </div>
+</section>
+
+<section class="slide" id="s-security" data-s="job" data-title="Security mistakes to avoid">
+  <header class="sh" style="margin-bottom:24px"><span class="kicker">06 · In your job</span><h2>Six security mistakes you'll see at work</h2></header>
+  <div class="grid3" id="sec-cards"></div>
+  <p class="dim mt2" style="font-size:16px">Click a card to flip it and see the fix.</p>
+  <aside class="notes">Ask the room to guess the fix before flipping each card.</aside>
+</section>
+
+<section class="slide" id="s-codes" data-s="job" data-title="Status codes: who fixes it?">
+  <header class="sh" style="margin-bottom:24px"><span class="kicker">06 · In your job</span><h2>An error came back. Whose problem is it?</h2></header>
+  <div class="codes" id="codes" style="grid-template-columns:repeat(3,1fr)"></div>
+  <div class="card code-detail mt2" id="code-detail"></div>
+  <aside class="notes">Click through 401, 403, 404, 500, 502. Ask "who fixes it?" before revealing.</aside>
+</section>
+
+<section class="slide" id="s-recap" data-s="job" data-title="Recap & questions">
+  <header class="sh"><span class="kicker">Recap</span><h2>Take these home</h2></header>
+  <div class="recap st">
+    <div class="card" style="--c:var(--cyan)"><h3>Pull vs push</h3><p>Polling, SSE, WebSockets or webhooks, depending on who needs to know, and how fast.</p></div>
+    <div class="card" style="--c:var(--violet)"><h3>REST</h3><p>Nouns + verbs + honest status codes. Swagger to try it.</p></div>
+    <div class="card" style="--c:var(--amber)"><h3>Other styles</h3><p>SignalR for live, gRPC between services, GraphQL for rich UIs.</p></div>
+    <div class="card" style="--c:var(--rose)"><h3>Login &amp; permissions</h3><p>Cookie or JWT proves who you are. [Authorize] decides what you may do.</p></div>
+    <div class="card" style="--c:var(--green)"><h3>Assume failure</h3><p>Validate, rate-limit, retry with jitter.</p></div>
+    <div class="card" style="--c:var(--blue)"><h3>In your job</h3><p>Check ownership, keep secrets off the frontend. The status code tells you who fixes it.</p></div>
+  </div>
+  <div class="row between mt2 st"><h2 style="font-size:56px">Questions? <span class="grad">🙋</span></h2><span class="pill">BW-03 · APIs &amp; Communication Protocols</span></div>
+  <aside class="notes">Wrap-up and Q&amp;A.</aside>
+</section>
+
+</div><!-- /stage -->
+
+<div class="hud">
+  <div class="hud-left"><span class="dot"></span><span id="hud-sec"></span></div>
+  <div class="hud-right">
+    <button id="nav-notes" title="Speaker notes (N)">✎</button>
+    <button id="nav-ov" title="Overview (O)">▦</button>
+    <button id="nav-help" title="Shortcuts (?)">?</button>
+    <button id="nav-prev" title="Previous (←)">‹</button>
+    <span id="count"></span>
+    <button id="nav-next" title="Next (→)">›</button>
+  </div>
+</div>
+<div class="notes-panel" id="notes"></div>
+<div class="overlay" id="overview"><div class="ov-inner"></div></div>
+<div class="overlay" id="help">
+  <div class="help-box">
+    <h3>Keyboard shortcuts</h3>
+    <table>
+      <tr><td><kbd>→</kbd> <kbd>Space</kbd></td><td>Next step / slide</td></tr>
+      <tr><td><kbd>←</kbd></td><td>Previous step / slide</td></tr>
+      <tr><td><kbd>O</kbd></td><td>Overview: jump anywhere</td></tr>
+      <tr><td><kbd>N</kbd></td><td>Speaker notes</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Reset the demo / data on this slide</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Pause / resume the animation on this slide</td></tr>
+      <tr><td><kbd>L</kbd></td><td>Laser pointer</td></tr>
+      <tr><td><kbd>B</kbd></td><td>Black screen</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
+      <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>First / last slide</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>Close overlays / leave a text field</td></tr>
+    </table>
+  </div>
+</div>
+<div id="laser"></div>
+<div id="black"></div>
+<div id="toast">↺ Slide reset</div>
+<div class="pause-badge">⏸ Paused · press P to resume</div>
+
+<script src="deck.js"></script>
+<script src="demos.js"></script>
+</body>
+</html>
